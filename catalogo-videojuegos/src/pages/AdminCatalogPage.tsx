@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
+import GameCard from '../components/GameCard';
+import GameForm from '../components/GameForm';
+import Metadatos from '../components/Metadatos';
+import {
+  createVideojuego,
+  deleteVideojuego,
+  getGeneros,
+  getPlataformas,
+  getVideojuegos,
+  updateVideojuego,
+} from '../services/api';
+import type { Genero, Plataforma, Videojuego, VideojuegoInput } from '../types/game';
+
+export default function AdminCatalogPage() {
+  const [games, setGames] = useState<Videojuego[]>([]);
+  const [platforms, setPlatforms] = useState<Plataforma[]>([]);
+  const [genres, setGenres] = useState<Genero[]>([]);
+  const [editingGame, setEditingGame] = useState<Videojuego | null>(null);
+  const [gameToDelete, setGameToDelete] = useState<Videojuego | null>(null);
+
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [selectedPlatform, setSelectedPlatform] = useState<string>('ALL');
+
+  const [loading, setLoading] = useState<boolean>(true);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [feedbackError, setFeedbackError] = useState<string>('');
+  const [feedbackSuccess, setFeedbackSuccess] = useState<string>('');
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      setLoading(true);
+      setFeedbackError('');
+      const [gamesData, platformsRes, genresRes] = await Promise.all([
+        getVideojuegos(),
+        getPlataformas(),
+        getGeneros(),
+      ]);
+      setGames(gamesData);
+      setPlatforms(platformsRes.plataformas ?? []);
+      setGenres(genresRes.generos ?? []);
+    } catch (err) {
+      setFeedbackError(
+        err instanceof Error ? err.message : 'Error al cargar el catálogo.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  const handleSubmitGame = async (payload: VideojuegoInput) => {
+    setFeedbackError('');
+    setFeedbackSuccess('');
+
+    try {
+      setSubmitting(true);
+      if (editingGame && payload.id) {
+        await updateVideojuego(payload);
+        setFeedbackSuccess(`"${payload.titulo}" fue actualizado correctamente.`);
+        setEditingGame(null);
+      } else {
+        await createVideojuego(payload);
+        setFeedbackSuccess(`"${payload.titulo}" fue agregado al catálogo.`);
+      }
+      await loadCatalog();
+    } catch (err) {
+      setFeedbackError(
+        err instanceof Error ? err.message : 'No se pudo guardar el registro.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmDeleteGame = async () => {
+    if (!gameToDelete) return;
+
+    setFeedbackError('');
+    setFeedbackSuccess('');
+
+    try {
+      setSubmitting(true);
+      await deleteVideojuego(gameToDelete.id);
+      if (editingGame?.id === gameToDelete.id) {
+        setEditingGame(null);
+      }
+      setFeedbackSuccess(`"${gameToDelete.titulo}" fue eliminado del catálogo.`);
+      setGameToDelete(null);
+      await loadCatalog();
+    } catch (err) {
+      setFeedbackError(
+        err instanceof Error ? err.message : 'No se pudo eliminar el registro.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const platformFilterOptions = useMemo(() => {
+    const fromDb = platforms.map((p) => p.nombre);
+    const fromGames = games.map((g) => g.plataforma);
+    return Array.from(new Set([...fromDb, ...fromGames])).filter(Boolean);
+  }, [platforms, games]);
+
+  const filteredGames = useMemo(() => {
+    return games.filter((game) => {
+      const matchesPlatform =
+        selectedPlatform === 'ALL' || game.plataforma === selectedPlatform;
+      const term = searchTerm.trim().toLowerCase();
+      const matchesSearch =
+        !term ||
+        game.titulo.toLowerCase().includes(term) ||
+        game.genero.toLowerCase().includes(term) ||
+        game.plataforma.toLowerCase().includes(term);
+      return matchesPlatform && matchesSearch;
+    });
+  }, [games, selectedPlatform, searchTerm]);
+
+  return (
+    <>
+      <Metadatos
+        titulo="Administración del Catálogo"
+        descripcion="Gestiona los videojuegos, plataformas y géneros disponibles en GameVault."
+        privado
+      />
+
+      <main className="contenedor admin-page">
+        <section className="page-header" aria-labelledby="admin-heading">
+          <div>
+            <span className="role-pill admin-pill">Administración</span>
+            <h1 id="admin-heading">Gestión de Videojuegos</h1>
+            <p className="section-subtitle">
+              Crea, edita o elimina títulos del catálogo de forma rápida y ordenada.
+            </p>
+          </div>
+          <div className="stats-box">
+            <strong>{games.length}</strong>
+            <span>Títulos registrados</span>
+          </div>
+        </section>
+
+        {feedbackSuccess && (
+          <p className="alert-success" role="status">
+            {feedbackSuccess}
+          </p>
+        )}
+
+        {feedbackError && (
+          <p className="alert-error" role="alert">
+            {feedbackError}
+          </p>
+        )}
+
+        <section className="admin-layout" aria-label="Formulario y listado del catálogo">
+          <div className="form-column">
+            <GameForm
+              initialGame={editingGame}
+              plataformas={platforms}
+              generos={genres}
+              submitting={submitting}
+              onSubmitGame={handleSubmitGame}
+              onCancel={() => setEditingGame(null)}
+            />
+          </div>
+
+          <div className="list-column">
+            <div className="filters-bar">
+              <div className="form-field">
+                <label htmlFor="buscar-juego">Buscar por título o género</label>
+                <input
+                  id="buscar-juego"
+                  type="search"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Ej. Witcher, RPG, Acción..."
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="filtro-plataforma">Filtrar por plataforma</label>
+                <select
+                  id="filtro-plataforma"
+                  value={selectedPlatform}
+                  onChange={(e) => setSelectedPlatform(e.target.value)}
+                >
+                  <option value="ALL">Todas las plataformas</option>
+                  {platformFilterOptions.map((plat) => (
+                    <option key={plat} value={plat}>
+                      {plat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {loading ? (
+              <p role="status">Cargando registros...</p>
+            ) : filteredGames.length === 0 ? (
+              <p className="empty-state">
+                No hay videojuegos que coincidan con el filtro actual.
+              </p>
+            ) : (
+              <div className="games-grid">
+                {filteredGames.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    canManage
+                    onEdit={(selected) => {
+                      setEditingGame(selected);
+                      setFeedbackError('');
+                      setFeedbackSuccess('');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onRequestDelete={(selected) => {
+                      setFeedbackError('');
+                      setFeedbackSuccess('');
+                      setGameToDelete(selected);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <ConfirmDeleteModal
+          game={gameToDelete}
+          deleting={submitting}
+          onConfirm={() => void confirmDeleteGame()}
+          onCancel={() => setGameToDelete(null)}
+        />
+      </main>
+    </>
+  );
+}
