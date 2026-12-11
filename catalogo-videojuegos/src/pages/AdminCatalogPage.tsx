@@ -13,6 +13,8 @@ import {
 } from '../services/api';
 import type { Genero, Plataforma, Videojuego, VideojuegoInput } from '../types/game';
 
+type PriceSortOrder = 'NONE' | 'PRICE_ASC' | 'PRICE_DESC';
+
 export default function AdminCatalogPage() {
   const [games, setGames] = useState<Videojuego[]>([]);
   const [platforms, setPlatforms] = useState<Plataforma[]>([]);
@@ -22,6 +24,8 @@ export default function AdminCatalogPage() {
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedPlatform, setSelectedPlatform] = useState<string>('ALL');
+  const [selectedGenre, setSelectedGenre] = useState<string>('ALL');
+  const [priceSort, setPriceSort] = useState<PriceSortOrder>('NONE');
 
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -107,19 +111,47 @@ export default function AdminCatalogPage() {
     return Array.from(new Set([...fromDb, ...fromGames])).filter(Boolean);
   }, [platforms, games]);
 
+  const genreFilterOptions = useMemo(() => {
+    const fromDb = genres.map((g) => g.nombre);
+    const fromGames = games.flatMap((g) =>
+      g.genero
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    );
+    return Array.from(new Set([...fromDb, ...fromGames])).filter(Boolean);
+  }, [genres, games]);
+
   const filteredGames = useMemo(() => {
-    return games.filter((game) => {
+    const filtered = games.filter((game) => {
       const matchesPlatform =
         selectedPlatform === 'ALL' || game.plataforma === selectedPlatform;
+
+      const gameGenres = game.genero
+        .split(',')
+        .map((item) => item.trim().toLowerCase());
+      const matchesGenre =
+        selectedGenre === 'ALL' ||
+        gameGenres.includes(selectedGenre.toLowerCase());
+
       const term = searchTerm.trim().toLowerCase();
       const matchesSearch =
         !term ||
         game.titulo.toLowerCase().includes(term) ||
         game.genero.toLowerCase().includes(term) ||
         game.plataforma.toLowerCase().includes(term);
-      return matchesPlatform && matchesSearch;
+
+      return matchesPlatform && matchesGenre && matchesSearch;
     });
-  }, [games, selectedPlatform, searchTerm]);
+
+    if (priceSort === 'PRICE_ASC') {
+      return [...filtered].sort((a, b) => Number(a.precio) - Number(b.precio));
+    }
+    if (priceSort === 'PRICE_DESC') {
+      return [...filtered].sort((a, b) => Number(b.precio) - Number(a.precio));
+    }
+    return filtered;
+  }, [games, selectedPlatform, selectedGenre, searchTerm, priceSort]);
 
   return (
     <>
@@ -182,7 +214,7 @@ export default function AdminCatalogPage() {
               </div>
 
               <div className="form-field">
-                <label htmlFor="filtro-plataforma">Filtrar por plataforma</label>
+                <label htmlFor="filtro-plataforma">Plataforma</label>
                 <select
                   id="filtro-plataforma"
                   value={selectedPlatform}
@@ -194,6 +226,35 @@ export default function AdminCatalogPage() {
                       {plat}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="filtro-genero">Género</label>
+                <select
+                  id="filtro-genero"
+                  value={selectedGenre}
+                  onChange={(e) => setSelectedGenre(e.target.value)}
+                >
+                  <option value="ALL">Todos los géneros</option>
+                  {genreFilterOptions.map((genre) => (
+                    <option key={genre} value={genre}>
+                      {genre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="orden-precio">Ordenar por precio</label>
+                <select
+                  id="orden-precio"
+                  value={priceSort}
+                  onChange={(e) => setPriceSort(e.target.value as PriceSortOrder)}
+                >
+                  <option value="NONE">Por defecto</option>
+                  <option value="PRICE_ASC">Menor a mayor precio</option>
+                  <option value="PRICE_DESC">Mayor a menor precio</option>
                 </select>
               </div>
             </div>
@@ -211,6 +272,7 @@ export default function AdminCatalogPage() {
                     key={game.id}
                     game={game}
                     canManage
+                    showWishlistButton={false}
                     onEdit={(selected) => {
                       setEditingGame(selected);
                       setFeedbackError('');

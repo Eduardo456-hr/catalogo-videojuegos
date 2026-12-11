@@ -1,9 +1,13 @@
+import { Link } from 'react-router-dom';
 import { getGameCover } from '../assets/covers';
 import type { Videojuego } from '../types/game';
 
 interface GameCardProps {
   game: Videojuego;
   canManage?: boolean;
+  isWishlisted?: boolean;
+  showWishlistButton?: boolean;
+  onToggleWishlist?: (gameId: number) => void;
   onEdit?: (game: Videojuego) => void;
   onRequestDelete?: (game: Videojuego) => void;
 }
@@ -11,6 +15,9 @@ interface GameCardProps {
 export default function GameCard({
   game,
   canManage = false,
+  isWishlisted = false,
+  showWishlistButton = true,
+  onToggleWishlist,
   onEdit,
   onRequestDelete,
 }: GameCardProps) {
@@ -27,13 +34,15 @@ export default function GameCard({
 
   return (
     <article className="game-card">
-      <img
-        src={coverSrc}
-        alt={`Portada de ${game.titulo} en ${game.plataforma}`}
-        className="game-cover"
-        width={480}
-        height={270}
-      />
+      <Link to={`/juego/${game.id}`} className="game-cover-link">
+        <img
+          src={coverSrc}
+          alt={`Portada de ${game.titulo} en ${game.plataforma}`}
+          className="game-cover"
+          width={480}
+          height={270}
+        />
+      </Link>
 
       <div className="game-body">
         <div className="game-meta">
@@ -46,29 +55,49 @@ export default function GameCard({
           <span className="tag-year">{game.anio}</span>
         </div>
 
-        <h3 className="game-title">{game.titulo}</h3>
+        <h3 className="game-title">
+          <Link to={`/juego/${game.id}`}>{game.titulo}</Link>
+        </h3>
+
         <p className="game-price" aria-label="Precio del videojuego">
           {formattedPrice}
         </p>
 
-        {canManage && (
-          <div className="game-actions">
+        <div className="game-actions">
+          <Link to={`/juego/${game.id}`} className="btn-secondary">
+            Ver detalle
+          </Link>
+
+          {showWishlistButton && onToggleWishlist && (
             <button
               type="button"
-              className="btn-edit"
-              onClick={() => onEdit?.(game)}
+              className="btn-secondary"
+              aria-pressed={isWishlisted}
+              onClick={() => onToggleWishlist(game.id)}
             >
-              Editar
+              {isWishlisted ? 'En deseados' : '+ Deseados'}
             </button>
-            <button
-              type="button"
-              className="btn-delete"
-              onClick={() => onRequestDelete?.(game)}
-            >
-              Eliminar
-            </button>
-          </div>
-        )}
+          )}
+
+          {canManage && (
+            <>
+              <button
+                type="button"
+                className="btn-edit"
+                onClick={() => onEdit?.(game)}
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                className="btn-delete"
+                onClick={() => onRequestDelete?.(game)}
+              >
+                Eliminar
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </article>
   );
